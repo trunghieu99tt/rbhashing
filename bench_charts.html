@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>rbhashing benchmark charts</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root { font-family: system-ui, sans-serif; background: #0f1419; color: #e6edf3; }
+    body { margin: 0; padding: 1rem 1.5rem 3rem; max-width: 1200px; margin-inline: auto; }
+    h1 { font-weight: 600; font-size: 1.25rem; margin-bottom: 0.25rem; }
+    p.meta { color: #8b949e; font-size: 0.875rem; margin-top: 0; margin-bottom: 1.5rem; }
+    .grid { display: grid; gap: 1.5rem; grid-template-columns: 1fr; }
+    @media (min-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
+    figure {
+      margin: 0; padding: 1rem; background: #161b22; border-radius: 8px;
+      border: 1px solid #30363d;
+    }
+    figure h2 { font-size: 0.95rem; margin: 0 0 0.25rem; font-weight: 600; }
+    figure .sub { font-size: 0.75rem; color: #8b949e; margin-bottom: 0.5rem; line-height: 1.4; }
+    figure .sizes { font-size: 0.8rem; color: #c9d1d9; margin-bottom: 0.75rem; line-height: 1.45; }
+    figure .sizes strong { color: #58a6ff; font-weight: 600; }
+    .fig-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.25rem; }
+    .fig-head h2 { flex: 1; min-width: 12rem; margin: 0; }
+    button.export-png {
+      font: inherit; font-size: 0.8rem; padding: 0.35rem 0.65rem; cursor: pointer;
+      background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;
+    }
+    button.export-png:hover { background: #30363d; border-color: #58a6ff; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+      margin-bottom: 1.25rem;
+    }
+    button.export-all {
+      font: inherit; font-size: 0.875rem; padding: 0.45rem 0.85rem; cursor: pointer;
+      background: #238636; color: #fff; border: 1px solid #2ea043; border-radius: 6px; font-weight: 600;
+    }
+    button.export-all:hover { background: #2ea043; }
+    button.export-all:disabled { opacity: 0.5; cursor: not-allowed; }
+    .toolbar-hint { font-size: 0.8rem; color: #8b949e; }
+    .chart-wrap { position: relative; height: 260px; }
+    table.data {
+      width: 100%; border-collapse: collapse; font-size: 0.75rem; margin-top: 0.75rem;
+      color: #c9d1d9;
+    }
+    table.data th, table.data td { padding: 0.35rem 0.5rem; text-align: right; border-bottom: 1px solid #30363d; }
+    table.data th:first-child, table.data td:first-child { text-align: left; }
+    table.data th { color: #8b949e; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Benchmark comparison (rb vs gomap)</h1>
+  <p class="meta">
+    Insert: y = mean ns per inserted key (per run: ns/op ÷ items/op, then mean of 6 runs). Other benchmarks: ns per operation.
+    Y-axis is logarithmic. X-axis uses a <strong>category</strong> for each benchmark size so labels stay exact (log x-axes in Chart.js pick their own tick steps and often skip or mislabel your sizes). Regenerate with: <code>python3 tools/plot_bench_html.py results.txt bench_charts.html</code>
+  </p>
+  <div class="toolbar">
+    <button type="button" class="export-all" id="export-all-zip" title="Single ZIP with every chart PNG">Download all charts (ZIP)</button>
+    <span class="toolbar-hint">One file: <code>rbhashing_benchmark_charts.zip</code> — same PNG names as per-chart export.</span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script>
+    const charts = [{"id": "c0", "exportFilename": "insert_int64_chart.png", "title": "Insert \u2014 keys: int64", "subtitle": "y: ns/item (batch insert); y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [33.516666666666666, 17.333333333333332, 14.844889322916666, 21.56536865234375, 30.074623743693035, 50.82279113928477], "gomap": [6.213333333333334, 8.677864583333333, 8.150390625, 9.341715494791666, 11.332710901896158, 38.79136073589325]}, {"id": "c1", "exportFilename": "insert_string_chart.png", "title": "Insert \u2014 keys: string", "subtitle": "y: ns/item (batch insert); y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [49.39166666666667, 31.908854166666668, 31.9453125, 44.337544759114586, 57.48846244812012, 86.21596956253052], "gomap": [9.68, 11.757031249999999, 11.388671875, 17.502492268880207, 23.917566935221355, 55.33905450503031]}, {"id": "c2", "exportFilename": "hitlookup_int64_chart.png", "title": "HitLookup \u2014 keys: int64", "subtitle": "y: ns/op; y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [3.581, 4.516333333333333, 5.0655, 8.620666666666667, 13.448333333333332, 33.27333333333333], "gomap": [2.8033333333333332, 4.1175, 5.050999999999999, 6.546499999999999, 7.704999999999999, 33.91166666666667]}, {"id": "c3", "exportFilename": "hitlookup_string_chart.png", "title": "HitLookup \u2014 keys: string", "subtitle": "y: ns/op; y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [12.288333333333334, 15.678333333333333, 16.515, 20.665000000000003, 26.506666666666664, 62.32666666666666], "gomap": [6.2123333333333335, 6.273833333333333, 7.105333333333333, 8.824833333333332, 12.208333333333334, 45.63166666666667]}, {"id": "c4", "exportFilename": "misslookup_int64_chart.png", "title": "MissLookup \u2014 keys: int64", "subtitle": "y: ns/op; y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [4.775666666666667, 5.1625000000000005, 6.138833333333333, 11.956666666666669, 18.261666666666667, 34.46666666666667], "gomap": [4.021166666666667, 4.485, 5.024333333333334, 6.356166666666667, 8.140333333333333, 29.59]}, {"id": "c5", "exportFilename": "misslookup_string_chart.png", "title": "MissLookup \u2014 keys: string", "subtitle": "y: ns/op; y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [15.533333333333333, 18.426666666666666, 19.386666666666667, 22.246666666666666, 32.031666666666666, 70.25500000000001], "gomap": [7.118333333333333, 6.214166666666667, 7.299166666666667, 8.3195, 9.599, 38.375]}, {"id": "c6", "exportFilename": "delete_int64_chart.png", "title": "Delete \u2014 keys: int64", "subtitle": "y: ns/op; y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [6.9864999999999995, 11.768333333333333, 12.588333333333333, 20.566666666666666, 31.13333333333333, 67.46], "gomap": [14.291666666666666, 16.731666666666666, 27.064999999999998, 23.02333333333333, 29.123333333333335, 82.61666666666666]}, {"id": "c7", "exportFilename": "delete_string_chart.png", "title": "Delete \u2014 keys: string", "subtitle": "y: ns/op; y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [21.005, 34.32666666666667, 31.57166666666667, 42.998333333333335, 52.93666666666667, 117.76666666666667], "gomap": [24.861666666666668, 30.186666666666667, 24.439999999999998, 34.13666666666666, 48.596666666666664, 101.21333333333332]}, {"id": "c8", "exportFilename": "cachemiss_int64_chart.png", "title": "CacheMiss \u2014 keys: int64", "subtitle": "y: ns/op; y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [3.9685, 4.875666666666667, 5.477666666666667, 10.255833333333333, 16.476666666666667, 54.050000000000004], "gomap": [2.8998333333333335, 4.61, 5.316, 8.070166666666667, 10.841166666666666, 56.70166666666666]}, {"id": "c9", "exportFilename": "cachemiss_string_chart.png", "title": "CacheMiss \u2014 keys: string", "subtitle": "y: ns/op; y-axis log scale; x-axis = exact benchmark sizes (see note below); mean of 6 runs", "sizesLabel": "4, 64, 1,024, 16,384, 262,144, 4,194,304", "sizes": [4, 64, 1024, 16384, 262144, 4194304], "rb": [12.568333333333333, 22.426666666666666, 18.396666666666665, 28.695000000000004, 63.07833333333334, 139.29999999999998], "gomap": [6.192833333333333, 7.0625, 7.6578333333333335, 12.219999999999999, 29.008333333333336, 96.645]}];
+    const grid = document.getElementById("grid");
+
+    function datasetYs(ys) {
+      return ys.map((y) => (y != null && y > 0 ? y : null));
+    }
+
+    function formatNs(v) {
+      if (v == null) return "—";
+      if (v >= 1000) return v.toFixed(1);
+      if (v >= 100) return v.toFixed(2);
+      return v.toPrecision(4);
+    }
+
+    function buildOptions(c) {
+      const sizes = c.sizes;
+      return {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { labels: { color: "#e6edf3" } },
+          tooltip: {
+            callbacks: {
+              title: (items) => {
+                const i = items[0].dataIndex;
+                const n = sizes[i];
+                return "Table size: " + n.toLocaleString() + " keys";
+              },
+              label: (ctx) => {
+                const y = ctx.parsed.y;
+                return ctx.dataset.label + ": " + formatNs(y) + " ns";
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            type: "category",
+            title: {
+              display: true,
+              text: "Table size (keys) — one tick per benchmark",
+              color: "#8b949e",
+            },
+            ticks: {
+              color: "#8b949e",
+              autoSkip: false,
+              maxRotation: 45,
+              minRotation: 0,
+            },
+            grid: { color: "#30363d" },
+          },
+          y: {
+            type: "logarithmic",
+            title: { display: true, text: "Time (ns)", color: "#8b949e" },
+            ticks: {
+              color: "#8b949e",
+              callback: (v) => Number(v.toPrecision(2)),
+            },
+            grid: { color: "#30363d" },
+          },
+        },
+      };
+    }
+
+    const chartInstances = [];
+
+    for (const c of charts) {
+      const fig = document.createElement("figure");
+      const outName = c.exportFilename || "chart.png";
+
+      let tableRows = "";
+      for (let i = 0; i < c.sizes.length; i++) {
+        const sz = c.sizes[i];
+        tableRows +=
+          "<tr><td>" + sz.toLocaleString() + "</td><td>" + formatNs(c.rb[i]) + "</td><td>" + formatNs(c.gomap[i]) + "</td></tr>";
+      }
+
+      fig.innerHTML =
+        "<div class=\"fig-head\">" +
+        "<h2>" + c.title + "</h2>" +
+        "<button type=\"button\" class=\"export-png\" data-chart=\"" + c.id + "\" data-filename=\"" + outName + "\">Export PNG</button>" +
+        "</div>" +
+        "<div class=\"sub\">" + c.subtitle + "</div>" +
+        "<div class=\"sizes\"><strong>Table sizes (keys) in this benchmark:</strong> " + c.sizesLabel + "</div>" +
+        "<div class=\"chart-wrap\"><canvas id=\"" + c.id + "\"></canvas></div>" +
+        "<table class=\"data\" aria-label=\"Mean ns by table size\">" +
+        "<thead><tr><th>Table size (keys)</th><th>rb (mean ns)</th><th>gomap (mean ns)</th></tr></thead>" +
+        "<tbody>" + tableRows + "</tbody></table>";
+
+      grid.appendChild(fig);
+
+      const xLabels = c.sizes.map((s) => s.toLocaleString());
+      const ch = new Chart(document.getElementById(c.id), {
+        type: "line",
+        data: {
+          labels: xLabels,
+          datasets: [
+            {
+              label: "rb",
+              data: datasetYs(c.rb),
+              borderColor: "#58a6ff",
+              backgroundColor: "rgba(88,166,255,0.1)",
+              spanGaps: false,
+              tension: 0.15,
+            },
+            {
+              label: "gomap",
+              data: datasetYs(c.gomap),
+              borderColor: "#3fb950",
+              backgroundColor: "rgba(63,185,80,0.1)",
+              spanGaps: false,
+              tension: 0.15,
+            },
+          ],
+        },
+        options: buildOptions(c),
+      });
+      chartInstances.push({
+        id: c.id,
+        chart: ch,
+        exportFilename: outName,
+      });
+    }
+
+    function chartToDataUrl(chart) {
+      return typeof chart.toBase64Image === "function"
+        ? chart.toBase64Image("image/png", 1)
+        : chart.canvas.toDataURL("image/png");
+    }
+
+    function triggerPngDownload(chart, filename) {
+      const a = document.createElement("a");
+      a.href = chartToDataUrl(chart);
+      a.download = filename;
+      a.click();
+    }
+
+    document.getElementById("export-all-zip").addEventListener("click", async () => {
+      const btn = document.getElementById("export-all-zip");
+      if (typeof JSZip === "undefined") {
+        alert("JSZip failed to load (check network). Use per-chart Export PNG buttons instead.");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const zip = new JSZip();
+        for (const item of chartInstances) {
+          const dataUrl = chartToDataUrl(item.chart);
+          const comma = dataUrl.indexOf(",");
+          const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+          zip.file(item.exportFilename, b64, { base64: true });
+        }
+        const blob = await zip.generateAsync({ type: "blob" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "rbhashing_benchmark_charts.zip";
+        a.click();
+        URL.revokeObjectURL(a.href);
+      } catch (e) {
+        console.error(e);
+        alert("Could not build ZIP: " + (e && e.message ? e.message : e));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    grid.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button.export-png");
+      if (!btn) return;
+      const id = btn.getAttribute("data-chart");
+      const name = btn.getAttribute("data-filename") || "chart.png";
+      const found = chartInstances.find((x) => x.id === id);
+      if (!found) return;
+      triggerPngDownload(found.chart, name);
+    });
+  </script>
+</body>
+</html>

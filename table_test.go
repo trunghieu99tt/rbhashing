@@ -37,12 +37,24 @@ func checkInvariants(t *testing.T, tab *table[int64, int64]) {
 		e := &entries[i]
 		if e.IsEmpty() {
 			continue
-		}
+	}
 		home := tab.getBucket(tab.hasher(e.key))
-		expectedDib := int8(int64(i) - home)
+		diff := int64(i) - home
+		if diff < 0 {
+			t.Errorf("entries[%d] key=%d: slot before home (diff=%d, home=%d)", i, e.key, diff, home)
+			continue
+		}
+		if diff > 32 {
+			t.Errorf("entries[%d] key=%d: offset %d from home does not fit int8 dib", i, e.key, diff)
+			continue
+		}
+		expectedDib := int8(diff)
 		if e.dib != expectedDib {
 			t.Errorf("entries[%d] key=%d: dib=%d, want %d (home=%d)",
 				i, e.key, e.dib, expectedDib, home)
+		}
+		if e.dib >= tab.maxLookup {
+			t.Errorf("entries[%d] key=%d: dib=%d >= maxLookup=%d", i, e.key, e.dib, tab.maxLookup)
 		}
 	}
 
